@@ -14,8 +14,7 @@ export interface DistributionArtifact {
   readonly sha256: string;
 }
 
-export interface ExtensionDistribution {
-  readonly formatVersion: 1;
+interface ExtensionDistributionBase {
   readonly id: string;
   readonly package: string;
   readonly version: string;
@@ -28,8 +27,24 @@ export interface ExtensionDistribution {
   readonly api: DistributionArtifact;
 }
 
+export interface ExtensionRuntimeDeclaration {
+  readonly dependencies: readonly string[];
+  readonly capabilities: readonly string[];
+}
+
+export interface ExtensionDistributionV1 extends ExtensionDistributionBase {
+  readonly formatVersion: 1;
+}
+
+export interface ExtensionDistributionV2 extends ExtensionDistributionBase {
+  readonly formatVersion: 2;
+  readonly runtime: ExtensionRuntimeDeclaration;
+}
+
+export type ExtensionDistribution = ExtensionDistributionV1 | ExtensionDistributionV2;
+
 export type DistributionErrorCode = 'INVALID_DESCRIPTOR' | 'UNSUPPORTED_DESCRIPTOR' |
-  'INVALID_RESOURCES' | 'API_MISMATCH' | 'PACKAGE_MISMATCH' | 'SETTINGS_MISMATCH' |
+  'INVALID_RESOURCES' | 'INVALID_RUNTIME' | 'API_MISMATCH' | 'PACKAGE_MISMATCH' | 'SETTINGS_MISMATCH' |
   'SIZE_MISMATCH' | 'HASH_MISMATCH';
 
 export interface DistributionBytes {
@@ -44,9 +59,9 @@ export class DistributionError extends Error {
   }
 }
 
-function record(value: unknown, fields: readonly string[]): Record<string, unknown> {
+function record(value: unknown, fields?: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).some(key => !fields.includes(key))) {
+      (fields && Object.keys(value).some(key => !fields.includes(key)))) {
     throw new DistributionError('INVALID_DESCRIPTOR', 'Invalid distribution metadata fields');
   }
   return value as Record<string, unknown>;
@@ -71,11 +86,50 @@ function artifact(value: unknown, filename: RegExp): DistributionArtifact {
   });
 }
 
+function runtimeIdentifiers(value: unknown, field: string): readonly string[] {
+  if (!Array.isArray(value) || value.length > 64) {
+    throw new DistributionError('INVALID_RUNTIME', 'Invalid runtime ' + field);
+  }
+  const identifiers: string[] = [];
+  for (const id of value) {
+    if (typeof id !== 'string' || !/^[A-Za-z][A-Za-z0-9]{0,63}$/u.test(id)) {
+      throw new DistributionError('INVALID_RUNTIME', 'Invalid runtime ' + field + ' identifier');
+    }
+    identifiers.push(id);
+  }
+  if (new Set(identifiers).size !== identifiers.length) {
+    throw new DistributionError('INVALID_RUNTIME', 'Duplicate runtime ' + field + ' identifier');
+  }
+  return Object.freeze(identifiers);
+}
+
+function parseRuntimeDeclaration(value: unknown): ExtensionRuntimeDeclaration {
+  let item: Record<string, unknown>;
+  try {
+    item = record(value, ['dependencies', 'capabilities']);
+  } catch (cause) {
+    throw new DistributionError('INVALID_RUNTIME', 'Invalid runtime declaration', {cause});
+  }
+  return Object.freeze({
+    dependencies: runtimeIdentifiers(item.dependencies, 'dependencies'),
+    capabilities: runtimeIdentifiers(item.capabilities, 'capabilities')
+  });
+}
+
+function readPackageRuntimeDeclaration(pkg: Record<string, unknown>): ExtensionRuntimeDeclaration | undefined {
+  if (pkg.turbowarpExtension === undefined) return undefined;
+  const extension = record(pkg.turbowarpExtension);
+  return Object.hasOwn(extension, 'runtime') ? parseRuntimeDeclaration(extension.runtime) : undefined;
+}
+
 /** Read static metadata. Artifact basenames are relative to the descriptor's own directory. */
 export function parseExtensionDistribution(value: unknown): ExtensionDistribution {
+  const {formatVersion} = record(value);
+  if (formatVersion !== 1 && formatVersion !== 2) {
+    throw new DistributionError('UNSUPPORTED_DESCRIPTOR', 'Unsupported distribution format');
+  }
   const item = record(value, ['formatVersion', 'id', 'package', 'version', 'name', 'description',
-    'license', 'execution', 'resources', 'bundle', 'api']);
-  if (item.formatVersion !== 1) throw new DistributionError('UNSUPPORTED_DESCRIPTOR', 'Unsupported distribution format');
+    'license', 'execution', 'resources', 'bundle', 'api', ...(formatVersion === 2 ? ['runtime'] : [])]);
   if (item.execution !== 'sandboxed' && item.execution !== 'unsandboxed') {
     throw new DistributionError('INVALID_DESCRIPTOR', 'Invalid distribution execution mode');
   }
@@ -86,8 +140,7 @@ export function parseExtensionDistribution(value: unknown): ExtensionDistributio
     throw new DistributionError('INVALID_RESOURCES', 'Invalid distribution resource declaration', {cause});
   }
   if (!resources) throw new DistributionError('INVALID_RESOURCES', 'Missing distribution resource declaration');
-  return Object.freeze({
-    formatVersion: 1,
+  const common: ExtensionDistributionBase = {
     id: string(item.id, 'extension ID', 64, /^[A-Za-z0-9]+$/u),
     package: string(item.package, 'package name', 214, NPM_PACKAGE),
     version: string(item.version, 'package version', 128, EXACT_VERSION),
@@ -98,7 +151,11 @@ export function parseExtensionDistribution(value: unknown): ExtensionDistributio
     resources,
     bundle: artifact(item.bundle, /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.js$/u),
     api: artifact(item.api, /^extension-manifest\.json$/u)
-  });
+  };
+  if (formatVersion === 2) {
+    return Object.freeze({formatVersion, ...common, runtime: parseRuntimeDeclaration(item.runtime)});
+  }
+  return Object.freeze({formatVersion, ...common});
 }
 
 export function assertDistributionApi(distribution: ExtensionDistribution, api: unknown): void {
@@ -143,6 +200,11 @@ export function assertDistributionPackage(distribution: ExtensionDistribution, v
   if (!resources) throw new DistributionError('INVALID_RESOURCES', 'Missing package resource declaration');
   if (canonical(resources) !== canonical(distribution.resources)) {
     throw new DistributionError('PACKAGE_MISMATCH', 'Package resource declaration differs from the distribution');
+  }
+  const runtime = readPackageRuntimeDeclaration(pkg);
+  const declaredRuntime = distribution.formatVersion === 2 ? distribution.runtime : undefined;
+  if (canonical(runtime) !== canonical(declaredRuntime)) {
+    throw new DistributionError('PACKAGE_MISMATCH', 'Package runtime declaration differs from the distribution');
   }
 }
 
@@ -219,14 +281,16 @@ export async function createExtensionDistribution(
   } catch (cause) {
     throw new DistributionError('INVALID_RESOURCES', 'Invalid package resource declaration', {cause});
   }
+  const runtime = readPackageRuntimeDeclaration(pkg);
   const bundleBytes = new Uint8Array(bundle.bytes);
   const api = new Uint8Array(apiBytes);
   const distribution = parseExtensionDistribution({
-    formatVersion: 1, id: settings.id, package: pkg.name, version: pkg.version,
+    formatVersion: runtime ? 2 : 1, id: settings.id, package: pkg.name, version: pkg.version,
     name: settings.name, description: settings.description, license: settings.license,
     execution: settings.unsandboxed ? 'unsandboxed' : 'sandboxed', resources,
     bundle: {file: bundle.file, size: bundleBytes.byteLength, sha256: await sha256(bundleBytes)},
-    api: {file: API_MANIFEST, size: api.byteLength, sha256: await sha256(api)}
+    api: {file: API_MANIFEST, size: api.byteLength, sha256: await sha256(api)},
+    ...(runtime ? {runtime} : {})
   });
   assertDistributionPackage(distribution, pkg);
   readApiBytes(distribution, api);

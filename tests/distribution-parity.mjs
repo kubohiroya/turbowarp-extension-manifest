@@ -27,10 +27,25 @@ export async function checkDistributionParity(load) {
     assertDistributionSettings(result.distribution, settings);
     results.push({kind: source.kind, result: {distribution: result.distribution, api: result.api}});
   }
+  const runtime = {dependencies: ['otherExtension'], capabilities: ['camera']};
+  const declaredPackage = {...pkg, turbowarpExtension: {...pkg.turbowarpExtension, runtime}};
+  const generatedV2 = await createExtensionDistribution(declaredPackage, settings,
+    {file: 'sample.js', bytes: bytes.bundle}, bytes.api);
+  const version2 = await verifyExtensionDistribution(generatedV2, bytes);
+  assertDistributionPackage(version2.distribution, declaredPackage);
+  if (version2.distribution.formatVersion !== 2 || JSON.stringify(version2.distribution.runtime) !== JSON.stringify(runtime)) {
+    throw new Error('Runtime declaration differs');
+  }
+  results.push({kind: 'runtime-declaration', result: {distribution: version2.distribution, api: version2.api}});
   const invalid = [
     ['unknown-version', () => parseExtensionDistribution({...descriptor, formatVersion: 9}), 'UNSUPPORTED_DESCRIPTOR'],
     ['path-escape', () => parseExtensionDistribution({...descriptor, bundle: {...descriptor.bundle, file: '../sample.js'}}), 'INVALID_DESCRIPTOR'],
     ['missing-resources', () => parseExtensionDistribution({...descriptor, resources: undefined}), 'INVALID_RESOURCES'],
+    ['missing-runtime', () => parseExtensionDistribution({...descriptor, formatVersion: 2}), 'INVALID_RUNTIME'],
+    ['duplicate-dependency', () => parseExtensionDistribution({...generatedV2,
+      runtime: {...runtime, dependencies: ['otherExtension', 'otherExtension']}
+    }), 'INVALID_RUNTIME'],
+    ['different-runtime', () => assertDistributionPackage(generatedV2, pkg), 'PACKAGE_MISMATCH'],
     ['duplicate-resources', () => parseExtensionDistribution({...descriptor, resources: {
       schemaVersion: 1, resources: [...descriptor.resources.resources, ...descriptor.resources.resources]
     }}), 'INVALID_RESOURCES'],

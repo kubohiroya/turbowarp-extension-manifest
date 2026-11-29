@@ -34,10 +34,10 @@ profile ID の v1 がホスト所有の TypeScript ビルドレシピを選ぶ�
 | 公開入口 | 用途 |
 | --- | --- |
 | パッケージルート | 既存 createExtensionManifest と追加 parseExtensionManifest |
-| ./distribution | ExtensionDistribution、DistributionArtifact、DistributionBytes、VerifiedExtensionDistribution、DistributionErrorCode と以下の関数 |
+| ./distribution | ExtensionDistribution、ExtensionRuntimeDeclaration、DistributionArtifact、DistributionBytes、VerifiedExtensionDistribution、DistributionErrorCode と以下の関数 |
 | ./build-profile | 固定 profile/settings の型と既存 reader |
 | ./resources | リソース宣言の既存の型と reader |
-| ./extension-package.schema.json | 配布 v1 の JSON Schema |
+| ./extension-package.schema.json | 配布 v1・v2 の JSON Schema |
 | ./extension-build.schema.json | 固定 profile の JSON Schema |
 | ./resource-declaration.schema.json | リソース宣言の JSON Schema |
 
@@ -75,6 +75,21 @@ verifyExtensionDistribution はサイズ・hash を検証し、API JSON の構�
 
 assertDistributionApi は従来の ID 比較に加えて必須フィールド、重複 opcode/menu/argument、menu参照、v2 metadata を確認し、不完全な API manifest を拒否する。parseExtensionManifest は既存 writer と同じ検証・並び順を使う。writer の出力は変更しない。
 
+## 作品での実行条件の宣言
+
+作品内の依存拡張や実行能力を伝える場合は、package.json の `turbowarpExtension.runtime` に両方の配列を明示する。generator は宣言をそのまま descriptor の `runtime` に保存し、`formatVersion: 2` を使う。宣言がなければ v1 を生成する。v1 から依存拡張や実行能力は確認できない。
+
+```json
+{
+  "dependencies": ["someExtension"],
+  "capabilities": ["camera"]
+}
+```
+
+依存先は同じ作品にある拡張 ID で表す。この宣言から取得元やバージョンは決まらない。各配列は 64 項目までで、値は英字に続く英数字からなる 1〜64 文字の識別子とし、同じ値を重複して書けない。空配列は作者が該当項目なしと宣言したことを表す。package.json の通常の `dependencies` はこの宣言に使わない。
+
+`assertDistributionPackage` は正本が提供される場合に宣言の有無と値を照合する。作品の依存先の存在、循環、能力への対応、実行の許可はホストが確かめる。リソースへのアクセスに関する `resources` は引き続き独立した宣言として使う。
+
 ## 構造化診断
 
 `DistributionErrorCode` は本パッケージが発行する既知のコード一覧です。利用側の独自診断も同じクラスで表せるよう、
@@ -85,8 +100,9 @@ assertDistributionApi は従来の ID 比較に加えて必須フィールド、
 | UNSUPPORTED_DESCRIPTOR | 未対応の配布契約版 |
 | INVALID_DESCRIPTOR | 欠落・不正・未知フィールド、曖昧なパスや実行方式 |
 | INVALID_RESOURCES | 宣言の欠落、不正な版・種類・重複・用途・条件・通信内容 |
+| INVALID_RUNTIME | v2 の宣言欠落、または依存拡張・実行能力の配列や識別子が不正 |
 | API_MISMATCH | API の ID・版・構造・参照・重複・JSON/UTF-8 が不正 |
-| PACKAGE_MISMATCH | 正本の package 名・版・license・resources と不一致 |
+| PACKAGE_MISMATCH | 正本の package 名・版・license・resources・runtime と不一致 |
 | SETTINGS_MISMATCH | 設定が不正、または ID・表示情報・license・sandbox 条件が不一致 |
 | SIZE_MISMATCH / HASH_MISMATCH | 成果物のバイト数 / SHA-256 が不一致 |
 | UNSUPPORTED_BUILD_PROFILE | 未対応のビルド契約版・profile ID |
@@ -104,8 +120,10 @@ hash、宣言、profile 対応は無害性の証明や権限付与ではない�
 
 共通fixtureは tests/fixtures/distribution/。sources.json はホスト側観測の例を descriptor と分離し、npm/Release/repo/local で同じ成果物を使う。JS fixture は実行すると失敗する。Node の対象テストで生成・整合・改ざん・パス逸脱・v1/v2 の互換性を確認する。
 
-tests/distribution-parity.mjs の checkDistributionParity(load) は、ビルド済み dist/ を使い、Node のファイル読み取りとヘッドレスブラウザーの fetch で同じ4正常ケース・12拒否ケースを再生できる。build profile の shell/plugin/eval 拒否も両環境で確認する。
+tests/distribution-parity.mjs の checkDistributionParity(load) は、ビルド済み dist/ を使い、Node のファイル読み取りとヘッドレスブラウザーの fetch で同じ5正常ケース・15拒否ケースを再生できる。build profile の shell/plugin/eval 拒否も両環境で確認する。
 
 新しい契約版・profile を追加するときは schema、型、診断、fixture を同時更新し、未対応 reader が停止することを確認する。既存 v1 の必須キーや固定パスを黙って変更しない。自動取得・ビルド・実行は追加しないため、本変更に実行用フィーチャーフラグはない。
+
+v2 の成果物を配布する前に、利用ホストの reader を更新する。v1 のみ対応する reader は v2 の成果物を拒否する。切り戻し時は、保存済み作品の依存先と実行能力の情報を保持する。
 
 切り戻しは利用ホストの追加導入経路を停止して依存を前版へ戻す。保存済み作品・取得元記録・旧 API manifest を削除せず、未対応版を旧版として黙って読み直さない。
