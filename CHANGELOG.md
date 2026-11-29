@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 - 2026-11-30
+
+- 配布記述子 v2 に、作品内で必要な拡張 ID と実行能力を記録する `runtime` 宣言を追加しました。公開成果物と package.json の宣言を照合できます。
+- 実行条件を宣言しない場合は従来どおり v1 を生成します。v2 の配布を始める前に、利用ホストの reader を更新してください。
+
 ## 0.9.1 - 2026-11-28
 
 - DistributionError の constructor と code を従来の string に戻し、sb3-toolchain など利用側の独自診断コードの型互換性を修正。既知の診断コード一覧 DistributionErrorCode と実行時の挙動は維持します。

@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": ["formatVersion", "id", "package", "version", "name", "description", "license", "execution", "resources", "bundle", "api"],
   "properties": {
-    "formatVersion": {"const": 1},
+    "formatVersion": {"enum": [1, 2]},
     "id": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9]+$"},
     "package": {"type": "string", "maxLength": 214, "pattern": "^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"},
     "version": {"type": "string", "maxLength": 128, "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"},
@@ -23,10 +23,28 @@
       "type": "object",
       "$ref": "#/$defs/artifact",
       "properties": {"file": {"const": "extension-manifest.json"}}
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dependencies", "capabilities"],
+      "properties": {
+        "dependencies": {"$ref": "#/$defs/runtimeIdentifiers"},
+        "capabilities": {"$ref": "#/$defs/runtimeIdentifiers"}
+      }
     }
   },
+  "if": {"properties": {"formatVersion": {"const": 2}}},
+  "then": {"required": ["runtime"]},
+  "else": {"not": {"required": ["runtime"]}},
   "$defs": {
     "text": {"type": "string", "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$"},
+    "runtimeIdentifiers": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,63}$"}
+    },
     "artifact": {
       "type": "object",
       "additionalProperties": false,

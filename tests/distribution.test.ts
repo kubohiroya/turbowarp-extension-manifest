@@ -11,6 +11,8 @@ const distribution = {
   resources: {schemaVersion: 1, resources: []},
   bundle: {...artifact, file: 'sample.js'}, api: {...artifact, file: 'extension-manifest.json'}
 };
+const runtime = {dependencies: ['otherExtension'], capabilities: ['camera']};
+const distributionV2 = {...distribution, formatVersion: 2, runtime};
 
 describe('distribution metadata', () => {
   it('keeps downstream diagnostic codes supported by the public error types', () => {
@@ -22,6 +24,18 @@ describe('distribution metadata', () => {
     expect(parseExtensionDistribution(JSON.parse(JSON.stringify(distribution)))).toEqual(distribution);
     expect(() => assertDistributionApi(parseExtensionDistribution(distribution),
       {id: 'sample', formatVersion: 1, blocks: [], menus: []})).not.toThrow();
+  });
+
+  it('reads and snapshots explicit runtime declarations in version 2', () => {
+    const dependencies = [...runtime.dependencies];
+    const result = parseExtensionDistribution({...distributionV2, runtime: {...runtime, dependencies}});
+    dependencies.push('mutated');
+    expect(result).toEqual(distributionV2);
+    expect(result.formatVersion).toBe(2);
+    if (result.formatVersion !== 2) throw new Error('Expected a version 2 descriptor');
+    expect(Object.isFrozen(result.runtime.dependencies)).toBe(true);
+    expect(Object.isFrozen(result.runtime.capabilities)).toBe(true);
+    expect(Object.isFrozen(result.runtime)).toBe(true);
   });
 
   it.each([
@@ -41,6 +55,30 @@ describe('distribution metadata', () => {
     const validate = ajv.addSchema(resourceSchema).compile(schema);
     expect(validate(distribution)).toBe(true);
     expect(validate({...distribution, bundle: {...artifact, file: '../sample.js'}})).toBe(false);
+  });
+
+  it('validates runtime presence and values consistently in the schema and reader', () => {
+    const ajv = new Ajv2020({strict: true, strictRequired: false});
+    const validate = ajv.addSchema(resourceSchema).compile(schema);
+    expect(validate(distributionV2)).toBe(true);
+    expect(validate({...distributionV2, runtime: {dependencies: [], capabilities: []}})).toBe(true);
+    const {runtime: _runtime, ...withoutRuntime} = distributionV2;
+    const invalid = [
+      [withoutRuntime, 'INVALID_RUNTIME'],
+      [{...distribution, runtime}, 'INVALID_DESCRIPTOR'],
+      [{...distributionV2, formatVersion: 3}, 'UNSUPPORTED_DESCRIPTOR'],
+      ...[null, {capabilities: []}, {dependencies: []}, {...runtime, unexpected: true},
+        {...runtime, dependencies: ['otherExtension', 'otherExtension']},
+        {...runtime, dependencies: ['@example/some-extension']},
+        {...runtime, capabilities: ['0camera']},
+        {...runtime, capabilities: ['c'.repeat(65)]},
+        {...runtime, capabilities: Array.from({length: 65}, (_, index) => 'cap' + index)}
+      ].map(runtime => [{...distributionV2, runtime}, 'INVALID_RUNTIME'])
+    ] as const;
+    for (const [descriptor, code] of invalid) {
+      expect(validate(descriptor)).toBe(false);
+      expect(() => parseExtensionDistribution(descriptor)).toThrow(expect.objectContaining({code}));
+    }
   });
 
   it('rejects a manifest belonging to another extension', () => {

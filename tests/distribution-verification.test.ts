@@ -55,6 +55,37 @@ describe('distribution verification', () => {
       .toEqual(distribution);
   });
 
+  it.each([
+    {dependencies: ['otherExtension'], capabilities: ['camera']},
+    {dependencies: [], capabilities: []}
+  ])('generates version 2 from the explicit runtime declaration %o', async runtime => {
+    const packageMetadata = {...pkg, dependencies: {'some-npm-library': '^2.0.0'},
+      turbowarpExtension: {...pkg.turbowarpExtension, runtime}};
+    const generated = await createExtensionDistribution(packageMetadata, settings, {file: 'sample.js', bytes: bundle}, apiBytes);
+    expect(generated).toEqual({...distribution, formatVersion: 2, runtime});
+    expect(validateDescriptor(generated)).toBe(true);
+    const result = await verifyExtensionDistribution(generated, {bundle, api: apiBytes});
+    expect(result.distribution).toEqual(generated);
+    assertDistributionPackage(result.distribution, packageMetadata);
+    expect(() => assertDistributionPackage(generated, pkg)).toThrow(expect.objectContaining({code: 'PACKAGE_MISMATCH'}));
+    expect(() => assertDistributionPackage(parsed, packageMetadata)).toThrow(expect.objectContaining({code: 'PACKAGE_MISMATCH'}));
+    expect(() => assertDistributionPackage(generated, {...packageMetadata, turbowarpExtension: {
+      ...packageMetadata.turbowarpExtension, runtime: {...runtime, capabilities: ['different']}
+    }})).toThrow(expect.objectContaining({code: 'PACKAGE_MISMATCH'}));
+  });
+
+  it('never reads npm package dependencies as extension runtime dependencies', async () => {
+    const packageMetadata = {...pkg, dependencies: {'some-extension': '^2.0.0'}};
+    const result = await createExtensionDistribution(packageMetadata, settings, {file: 'sample.js', bytes: bundle}, apiBytes);
+    expect(JSON.stringify(result)).toBe(JSON.stringify(distribution));
+  });
+
+  it('rejects malformed canonical runtime metadata while generating a descriptor', async () => {
+    const packageMetadata = {...pkg, turbowarpExtension: {...pkg.turbowarpExtension, runtime: {dependencies: []}}};
+    await expect(createExtensionDistribution(packageMetadata, settings, {file: 'sample.js', bytes: bundle}, apiBytes))
+      .rejects.toMatchObject({code: 'INVALID_RUNTIME'});
+  });
+
   it.each(['bundle', 'api'] as const)('rejects a changed size or hash for %s', async field => {
     const bytes = {bundle, api: apiBytes};
     await expect(verifyExtensionDistribution(distribution, {...bytes, [field]: bytes[field].slice(1)}))
