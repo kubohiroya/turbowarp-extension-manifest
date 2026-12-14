@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.2 - 2026-12-14
+
+- Node.js 22.18.0 以降で使えるようにした（`engines.node` を `^22.18.0 || >=24` に広げ、CI に Node.js 22.18.0 のジョブを追加）。API と実行時の動作は変わらない。切り戻しは `@kubohiroya/turbowarp-extension-manifest@0.10.1` に固定。
+
 ## 0.10.0 - 2026-11-30
 
 - 配布記述子 v2 に、作品内で必要な拡張 ID と実行能力を記録する `runtime` 宣言を追加しました。公開成果物と package.json の宣言を照合できます。
