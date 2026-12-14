@@ -98,6 +98,19 @@ class ExampleExtension {
 }
 ```
 
+## getInfo() mapping options
+
+`createTurboWarpExtensionInfo(Scratch, source, options)` accepts these `options`:
+
+- `blockIconURI`, `color1`, `color2`, `color3`, `description`, `docsURI`, `creator`, `license` and `credits` are copied into the returned info when they are strings.
+- `disableReporterMonitors: true` adds `disableMonitor: true` to every `REPORTER` block.
+- `hideFromPalette: true` adds `hideFromPalette: true` to every block.
+- `decorateBlock(definition, mapped)` returns extra fields that are merged over each mapped block, for example to add `func` or `filter`.
+
+`createTurboWarpBlockDefinitions(Scratch, definitions, options)` is exported too. It returns only the mapped block array and takes the last three block options above, for extensions that assemble `getInfo()` themselves.
+
+`extensionManifestPlugin` writes `extension-manifest.json` by default. Pass `fileName` to emit the manifest under another name.
+
 ## Development
 
 ```bash

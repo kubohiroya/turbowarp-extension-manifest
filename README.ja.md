@@ -56,6 +56,19 @@ class ExampleExtension {
 }
 ```
 
+## getInfo() 変換のオプション
+
+`createTurboWarpExtensionInfo(Scratch, source, options)` の `options` には次を渡せます。
+
+- `blockIconURI`・`color1`・`color2`・`color3`・`description`・`docsURI`・`creator`・`license`・`credits` は、文字列であればそのまま返す info に入ります。
+- `disableReporterMonitors: true` は、すべての `REPORTER` ブロックに `disableMonitor: true` を付けます。
+- `hideFromPalette: true` は、すべてのブロックに `hideFromPalette: true` を付けます。
+- `decorateBlock(definition, mapped)` は、変換後の各ブロックに上書きで足す項目を返します。たとえば `func` や `filter` を足せます。
+
+`createTurboWarpBlockDefinitions(Scratch, definitions, options)` も公開しています。変換後のブロック配列だけを返し、上の最後の3つのブロック用オプションを受け取ります。`getInfo()` を自分で組み立てる拡張向けです。
+
+`extensionManifestPlugin` は既定で `extension-manifest.json` を出力します。`fileName` を渡すと別の名前で出力できます。
+
 ## 開発
 
 ```bash
