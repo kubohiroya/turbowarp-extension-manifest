@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 - 2026-12-30
+
+- ビルドの最後に `extension-package.json` を書く Vite プラグイン `extensionDistributionPlugin` を、新しい入口 `./distribution-plugin` に追加しました。既存の入口はこれまでどおり Node 専用の機能を使いません。
+- `createExtensionDistribution` が設定のうち記述子に書く項目だけを読むようにしました。`docsURI` がない拡張、base64 でないアイコン、ほかの設定項目を持つ拡張からも生成できます。`unsandboxed` は真偽値のほか `'required'`・`'not-needed'` を受け付け、`'optional'` は拒否します。生成される記述子の形式と、`parseExtensionBuildSettings`・`assertDistributionSettings` の検査は変わりません。
+- 設定に誤りがあるときの `createExtensionDistribution` の診断コードは、`INVALID_BUILD_SETTINGS` から `SETTINGS_MISMATCH` または `INVALID_DESCRIPTOR` に変わります。
+- 切り戻しは `@kubohiroya/turbowarp-extension-manifest@0.10.2` に固定。
+
 ## 0.10.2 - 2026-12-14
 
 - Node.js 22.18.0 以降で使えるようにした（`engines.node` を `^22.18.0 || >=24` に広げ、CI に Node.js 22.18.0 のジョブを追加）。API と実行時の動作は変わらない。切り戻しは `@kubohiroya/turbowarp-extension-manifest@0.10.1` に固定。

@@ -145,5 +145,20 @@ The `./distribution` export provides `createExtensionDistribution`, `verifyExten
 verifying artifact sizes and SHA-256, and checking canonical metadata. The root export also provides
 `parseExtensionManifest` for API manifest v1/v2, sharing validation with the existing writer.
 Both Node and browsers use the same code without executing extension bundles or configuration modules.
+
+`./distribution-plugin` provides a Vite plugin that writes `dist/extension-package.json` at the end
+of a build. Editors check this file before they move a project to another version of an extension.
+
+```ts
+import {extensionDistributionPlugin} from '@kubohiroya/turbowarp-extension-manifest/distribution-plugin';
+
+// After turboWarpExtension(...) and extensionManifestPlugin(...).
+extensionDistributionPlugin({packageMetadata: packageJson, settings: extensionConfig})
+```
+
+Of the settings it reads `id`, `name`, `description`, `license` and `unsandboxed` (`true`,
+`'required'`, `false` or `'not-needed'`). `'optional'` is rejected, because a descriptor records one
+execution mode. `package.json` needs `turbowarpExtension.resourceDeclaration`.
+
 See the [distribution and fixed build contract](docs/distribution-contract.ja.md) for layouts,
 examples, diagnostic codes, fixtures, host responsibilities, and rollback.
