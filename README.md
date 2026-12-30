@@ -157,8 +157,9 @@ extensionDistributionPlugin({packageMetadata: packageJson, settings: extensionCo
 ```
 
 Of the settings it reads `id`, `name`, `description`, `license` and `unsandboxed` (`true`,
-`'required'`, `false` or `'not-needed'`). `'optional'` is rejected, because a descriptor records one
-execution mode. `package.json` needs `turbowarpExtension.resourceDeclaration`.
+`'required'`, `false`, `'not-needed'` or `'optional'`). `'optional'` is for an extension which runs both
+sandboxed and unsandboxed: its descriptor has `formatVersion: 3`, and the host keeps the mode the
+project uses. `package.json` needs `turbowarpExtension.resourceDeclaration`.
 
 See the [distribution and fixed build contract](docs/distribution-contract.ja.md) for layouts,
 examples, diagnostic codes, fixtures, host responsibilities, and rollback.

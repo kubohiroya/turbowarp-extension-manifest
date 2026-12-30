@@ -66,7 +66,7 @@ describe('distribution metadata', () => {
     const invalid = [
       [withoutRuntime, 'INVALID_RUNTIME'],
       [{...distribution, runtime}, 'INVALID_DESCRIPTOR'],
-      [{...distributionV2, formatVersion: 3}, 'UNSUPPORTED_DESCRIPTOR'],
+      [{...distributionV2, formatVersion: 4}, 'UNSUPPORTED_DESCRIPTOR'],
       ...[null, {capabilities: []}, {dependencies: []}, {...runtime, unexpected: true},
         {...runtime, dependencies: ['otherExtension', 'otherExtension']},
         {...runtime, dependencies: ['@example/some-extension']},
@@ -76,6 +76,26 @@ describe('distribution metadata', () => {
       ].map(runtime => [{...distributionV2, runtime}, 'INVALID_RUNTIME'])
     ] as const;
     for (const [descriptor, code] of invalid) {
+      expect(validate(descriptor)).toBe(false);
+      expect(() => parseExtensionDistribution(descriptor)).toThrow(expect.objectContaining({code}));
+    }
+  });
+
+  it('records an extension that runs both ways in version 3 only, in the schema and the reader', () => {
+    const ajv = new Ajv2020({strict: true, strictRequired: false});
+    const validate = ajv.addSchema(resourceSchema).compile(schema);
+    const optional = {...distribution, formatVersion: 3, execution: 'optional'};
+    for (const descriptor of [optional, {...optional, runtime}]) {
+      expect(validate(descriptor)).toBe(true);
+      expect(parseExtensionDistribution(descriptor)).toEqual(descriptor);
+    }
+    for (const [descriptor, code] of [
+      [{...distribution, execution: 'optional'}, 'INVALID_DESCRIPTOR'],
+      [{...distributionV2, execution: 'optional'}, 'INVALID_DESCRIPTOR'],
+      [{...optional, execution: 'sandboxed'}, 'INVALID_DESCRIPTOR'],
+      [{...optional, execution: 'unsandboxed'}, 'INVALID_DESCRIPTOR'],
+      [{...optional, runtime: null}, 'INVALID_RUNTIME']
+    ] as const) {
       expect(validate(descriptor)).toBe(false);
       expect(() => parseExtensionDistribution(descriptor)).toThrow(expect.objectContaining({code}));
     }

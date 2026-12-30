@@ -21,7 +21,6 @@ interface ExtensionDistributionBase {
   readonly name: string;
   readonly description: string;
   readonly license: string;
-  readonly execution: 'sandboxed' | 'unsandboxed';
   readonly resources: ResourceDeclaration;
   readonly bundle: DistributionArtifact;
   readonly api: DistributionArtifact;
@@ -34,14 +33,26 @@ export interface ExtensionRuntimeDeclaration {
 
 export interface ExtensionDistributionV1 extends ExtensionDistributionBase {
   readonly formatVersion: 1;
+  readonly execution: 'sandboxed' | 'unsandboxed';
 }
 
 export interface ExtensionDistributionV2 extends ExtensionDistributionBase {
   readonly formatVersion: 2;
+  readonly execution: 'sandboxed' | 'unsandboxed';
   readonly runtime: ExtensionRuntimeDeclaration;
 }
 
-export type ExtensionDistribution = ExtensionDistributionV1 | ExtensionDistributionV2;
+/**
+ * An extension which runs both ways, and offers some features only unsandboxed. The descriptor
+ * does not choose for the project: a host keeps the mode the project records, or asks.
+ */
+export interface ExtensionDistributionV3 extends ExtensionDistributionBase {
+  readonly formatVersion: 3;
+  readonly execution: 'optional';
+  readonly runtime?: ExtensionRuntimeDeclaration;
+}
+
+export type ExtensionDistribution = ExtensionDistributionV1 | ExtensionDistributionV2 | ExtensionDistributionV3;
 
 export type DistributionErrorCode = 'INVALID_DESCRIPTOR' | 'UNSUPPORTED_DESCRIPTOR' |
   'INVALID_RESOURCES' | 'INVALID_RUNTIME' | 'API_MISMATCH' | 'PACKAGE_MISMATCH' | 'SETTINGS_MISMATCH' |
@@ -125,12 +136,15 @@ function readPackageRuntimeDeclaration(pkg: Record<string, unknown>): ExtensionR
 /** Read static metadata. Artifact basenames are relative to the descriptor's own directory. */
 export function parseExtensionDistribution(value: unknown): ExtensionDistribution {
   const {formatVersion} = record(value);
-  if (formatVersion !== 1 && formatVersion !== 2) {
+  if (formatVersion !== 1 && formatVersion !== 2 && formatVersion !== 3) {
     throw new DistributionError('UNSUPPORTED_DESCRIPTOR', 'Unsupported distribution format');
   }
+  const hasRuntime = formatVersion === 2 ||
+    (formatVersion === 3 && Object.hasOwn(value as object, 'runtime'));
   const item = record(value, ['formatVersion', 'id', 'package', 'version', 'name', 'description',
-    'license', 'execution', 'resources', 'bundle', 'api', ...(formatVersion === 2 ? ['runtime'] : [])]);
-  if (item.execution !== 'sandboxed' && item.execution !== 'unsandboxed') {
+    'license', 'execution', 'resources', 'bundle', 'api', ...(hasRuntime ? ['runtime'] : [])]);
+  const {execution} = item;
+  if (formatVersion === 3 ? execution !== 'optional' : execution !== 'sandboxed' && execution !== 'unsandboxed') {
     throw new DistributionError('INVALID_DESCRIPTOR', 'Invalid distribution execution mode');
   }
   let resources: ResourceDeclaration | undefined;
@@ -140,22 +154,21 @@ export function parseExtensionDistribution(value: unknown): ExtensionDistributio
     throw new DistributionError('INVALID_RESOURCES', 'Invalid distribution resource declaration', {cause});
   }
   if (!resources) throw new DistributionError('INVALID_RESOURCES', 'Missing distribution resource declaration');
-  const common: ExtensionDistributionBase = {
+  const common = {
     id: string(item.id, 'extension ID', 64, /^[A-Za-z0-9]+$/u),
     package: string(item.package, 'package name', 214, NPM_PACKAGE),
     version: string(item.version, 'package version', 128, EXACT_VERSION),
     name: string(item.name, 'display name', 128),
     description: string(item.description, 'description', 500),
     license: string(item.license, 'license', 256),
-    execution: item.execution,
+    execution,
     resources,
     bundle: artifact(item.bundle, /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.js$/u),
     api: artifact(item.api, /^extension-manifest\.json$/u)
   };
-  if (formatVersion === 2) {
-    return Object.freeze({formatVersion, ...common, runtime: parseRuntimeDeclaration(item.runtime)});
-  }
-  return Object.freeze({formatVersion, ...common});
+  return Object.freeze({
+    formatVersion, ...common, ...(hasRuntime ? {runtime: parseRuntimeDeclaration(item.runtime)} : {})
+  }) as ExtensionDistribution;
 }
 
 export function assertDistributionApi(distribution: ExtensionDistribution, api: unknown): void {
@@ -202,7 +215,7 @@ export function assertDistributionPackage(distribution: ExtensionDistribution, v
     throw new DistributionError('PACKAGE_MISMATCH', 'Package resource declaration differs from the distribution');
   }
   const runtime = readPackageRuntimeDeclaration(pkg);
-  const declaredRuntime = distribution.formatVersion === 2 ? distribution.runtime : undefined;
+  const declaredRuntime = distribution.formatVersion === 1 ? undefined : distribution.runtime;
   if (canonical(runtime) !== canonical(declaredRuntime)) {
     throw new DistributionError('PACKAGE_MISMATCH', 'Package runtime declaration differs from the distribution');
   }
@@ -214,7 +227,7 @@ export function assertDistributionSettings(distribution: ExtensionDistribution, 
     const settings = parseExtensionBuildSettings(value);
     if (settings.id !== distribution.id || settings.name !== distribution.name ||
         settings.description !== distribution.description || settings.license !== distribution.license ||
-        settings.unsandboxed !== (distribution.execution === 'unsandboxed')) {
+        distribution.execution !== (settings.unsandboxed ? 'unsandboxed' : 'sandboxed')) {
       throw new TypeError('Extension settings differ from the distribution');
     }
   } catch (cause) {
@@ -280,9 +293,9 @@ function readDescriptorSettings(value: unknown) {
   if (unsandboxed === false || unsandboxed === 'not-needed') {
     return {id, name, description, license, execution: 'sandboxed'};
   }
-  // "optional" lands here too: a descriptor records one mode, and choosing it is the author's decision.
-  throw new DistributionError('SETTINGS_MISMATCH', 'Extension settings must declare one execution mode: '
-    + 'unsandboxed must be true, "required", false or "not-needed"');
+  if (unsandboxed === 'optional') return {id, name, description, license, execution: 'optional'};
+  throw new DistributionError('SETTINGS_MISMATCH', 'Extension settings must declare their execution mode: '
+    + 'unsandboxed must be true, "required", "optional", false or "not-needed"');
 }
 
 /**
@@ -308,7 +321,8 @@ export async function createExtensionDistribution(
   const bundleBytes = new Uint8Array(bundle.bytes);
   const api = new Uint8Array(apiBytes);
   const distribution = parseExtensionDistribution({
-    formatVersion: runtime ? 2 : 1, id: settings.id, package: pkg.name, version: pkg.version,
+    formatVersion: settings.execution === 'optional' ? 3 : runtime ? 2 : 1,
+    id: settings.id, package: pkg.name, version: pkg.version,
     name: settings.name, description: settings.description, license: settings.license,
     execution: settings.execution, resources,
     bundle: {file: bundle.file, size: bundleBytes.byteLength, sha256: await sha256(bundleBytes)},

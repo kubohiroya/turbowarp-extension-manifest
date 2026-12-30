@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 - 2026-12-30
+
+- 配布記述子 v3 を追加しました。サンドボックスの内でも外でも動く拡張を `execution: "optional"` と記録します。設定の `unsandboxed: 'optional'` から生成し、これまでの `SETTINGS_MISMATCH` での拒否をやめました。
+- `optional` は作品の実行方式を決めません。ホストは作品に記録された方式を保ちます。
+- `ExtensionDistribution` 型に `ExtensionDistributionV3` が加わります。`execution` は3つの値を取り、v3 の `runtime` は省略できます。v1・v2 の形式と、これまでの設定から生成される記述子は変わりません。
+- v3 の配布を始める前に、利用ホストの reader を更新してください。未対応の reader は `UNSUPPORTED_DESCRIPTOR` で止まります。
+- 切り戻しは `@kubohiroya/turbowarp-extension-manifest@0.11.0` に固定。
+
 ## 0.11.0 - 2026-12-30
 
 - ビルドの最後に `extension-package.json` を書く Vite プラグイン `extensionDistributionPlugin` を、新しい入口 `./distribution-plugin` に追加しました。既存の入口はこれまでどおり Node 専用の機能を使いません。

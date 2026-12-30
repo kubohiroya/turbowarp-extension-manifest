@@ -2,7 +2,9 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
-import {createExtensionDistribution, verifyExtensionDistribution} from '../src/distribution.js';
+import {
+  assertDistributionPackage, assertDistributionSettings, createExtensionDistribution, verifyExtensionDistribution
+} from '../src/distribution.js';
 import {extensionDistributionPlugin} from '../src/distribution-plugin.js';
 import distribution from './fixtures/distribution/dist/extension-package.json' with {type: 'json'};
 import pkg from './fixtures/distribution/package.json' with {type: 'json'};
@@ -30,7 +32,24 @@ describe('settings of an extension outside the fixed build profile', () => {
       expect(await generate({...settings, unsandboxed})).toMatchObject({execution});
     });
 
-  it.each(['optional', undefined, 'true'])('does not choose a mode for unsandboxed: %j', async unsandboxed => {
+  it('records optional without choosing a mode for the project', async () => {
+    const optional = await generate({...settings, unsandboxed: 'optional'});
+    expect(optional).toEqual({...distribution, formatVersion: 3, execution: 'optional'});
+    // The fixed build profile knows two modes, and neither of them is this one.
+    for (const unsandboxed of [true, false, 'optional']) {
+      expect(() => assertDistributionSettings(optional, {...settings, unsandboxed}))
+        .toThrow(expect.objectContaining({code: 'SETTINGS_MISMATCH'}));
+    }
+    const runtime = {dependencies: [], capabilities: ['camera']};
+    const declared = {...pkg, turbowarpExtension: {...pkg.turbowarpExtension, runtime}};
+    const withRuntime = await createExtensionDistribution(
+      declared, {...settings, unsandboxed: 'optional'}, bundle, encode(apiSource));
+    expect(withRuntime).toMatchObject({formatVersion: 3, execution: 'optional', runtime});
+    expect(() => assertDistributionPackage(withRuntime, pkg)).toThrow(expect.objectContaining({code: 'PACKAGE_MISMATCH'}));
+    expect(() => assertDistributionPackage(optional, declared)).toThrow(expect.objectContaining({code: 'PACKAGE_MISMATCH'}));
+  });
+
+  it.each([undefined, 'true'])('does not choose a mode for unsandboxed: %j', async unsandboxed => {
     await expect(generate({...settings, unsandboxed})).rejects.toMatchObject({code: 'SETTINGS_MISMATCH'});
   });
 
