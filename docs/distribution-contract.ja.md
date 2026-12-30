@@ -38,7 +38,7 @@ profile ID の v1 がホスト所有の TypeScript ビルドレシピを選ぶ�
 | ./distribution-plugin | ビルドの最後に descriptor を書く Vite プラグイン（Node 専用） |
 | ./build-profile | 固定 profile/settings の型と既存 reader |
 | ./resources | リソース宣言の既存の型と reader |
-| ./extension-package.schema.json | 配布 v1・v2 の JSON Schema |
+| ./extension-package.schema.json | 配布 v1・v2・v3 の JSON Schema |
 | ./extension-build.schema.json | 固定 profile の JSON Schema |
 | ./resource-declaration.schema.json | リソース宣言の JSON Schema |
 
@@ -91,6 +91,12 @@ assertDistributionApi は従来の ID 比較に加えて必須フィールド、
 
 `assertDistributionPackage` は正本が提供される場合に宣言の有無と値を照合する。作品の依存先の存在、循環、能力への対応、実行の許可はホストが確かめる。リソースへのアクセスに関する `resources` は引き続き独立した宣言として使う。
 
+## どちらでも動く拡張
+
+サンドボックスの内でも外でも動き、一部の機能だけが外での実行を必要とする拡張は、設定の `unsandboxed` を `'optional'` にする。generator は `execution: "optional"` を記録し、`formatVersion: 3` を使う。v3 の `execution` は `optional` に限り、v1・v2 では `optional` を受理しない。v3 の `runtime` は省略でき、省略は v1 と同じく依存拡張と実行能力が未宣言であることを表す。
+
+`optional` は作品の実行方式を決めない。ホストは作品に記録された方式を保ち、記録がなければ推測せずに利用者へ確かめる。外での実行の許可は、これまでどおりホストが別に確かめる。固定ビルドプロファイルの設定（`parseExtensionBuildSettings`）は従来どおり真偽値だけを受け付ける。
+
 ## 構造化診断
 
 `DistributionErrorCode` は本パッケージが発行する既知のコード一覧です。利用側の独自診断も同じクラスで表せるよう、
@@ -119,12 +125,12 @@ hash、宣言、profile 対応は無害性の証明や権限付与ではない�
 
 ## 受け入れ確認と切り戻し
 
-共通fixtureは tests/fixtures/distribution/。sources.json はホスト側観測の例を descriptor と分離し、npm/Release/repo/local で同じ成果物を使う。JS fixture は実行すると失敗する。Node の対象テストで生成・整合・改ざん・パス逸脱・v1/v2 の互換性を確認する。
+共通fixtureは tests/fixtures/distribution/。sources.json はホスト側観測の例を descriptor と分離し、npm/Release/repo/local で同じ成果物を使う。JS fixture は実行すると失敗する。Node の対象テストで生成・整合・改ざん・パス逸脱・v1/v2/v3 の互換性を確認する。
 
 tests/distribution-parity.mjs の checkDistributionParity(load) は、ビルド済み dist/ を使い、Node のファイル読み取りとヘッドレスブラウザーの fetch で同じ5正常ケース・15拒否ケースを再生できる。build profile の shell/plugin/eval 拒否も両環境で確認する。
 
 新しい契約版・profile を追加するときは schema、型、診断、fixture を同時更新し、未対応 reader が停止することを確認する。既存 v1 の必須キーや固定パスを黙って変更しない。自動取得・ビルド・実行は追加しないため、本変更に実行用フィーチャーフラグはない。
 
-v2 の成果物を配布する前に、利用ホストの reader を更新する。v1 のみ対応する reader は v2 の成果物を拒否する。切り戻し時は、保存済み作品の依存先と実行能力の情報を保持する。
+v2・v3 の成果物を配布する前に、利用ホストの reader を更新する。対応していない reader は `UNSUPPORTED_DESCRIPTOR` で成果物を拒否する。切り戻し時は、保存済み作品の依存先と実行能力の情報を保持する。
 
 切り戻しは利用ホストの追加導入経路を停止して依存を前版へ戻す。保存済み作品・取得元記録・旧 API manifest を削除せず、未対応版を旧版として黙って読み直さない。

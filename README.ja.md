@@ -111,7 +111,8 @@ extensionDistributionPlugin({packageMetadata: packageJson, settings: extensionCo
 ```
 
 設定からは `id`・`name`・`description`・`license`・`unsandboxed`（`true`・`'required'`・`false`・
-`'not-needed'`）だけを読みます。記述子は実行方式を1つだけ記録するため、`'optional'` は拒否します。
+`'not-needed'`・`'optional'`）だけを読みます。サンドボックスの内外どちらでも動く拡張は `'optional'` を
+指定します。`formatVersion: 3` の記述子になり、作品がどちらで動かしているかはホストが確かめます。
 `package.json` には `turbowarpExtension.resourceDeclaration` が必要です。
 
 ## 標準ソースビルドの宣言
