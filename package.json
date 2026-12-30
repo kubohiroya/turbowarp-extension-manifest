@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-extension-manifest",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Reusable manifest contract utilities extracted from turbowarp-extension-template.",
   "author": {
     "name": "Hiroya Kubo",
@@ -35,6 +35,11 @@
       "types": "./dist/distribution.d.ts",
       "import": "./dist/distribution.js",
       "default": "./dist/distribution.js"
+    },
+    "./distribution-plugin": {
+      "types": "./dist/distribution-plugin.d.ts",
+      "import": "./dist/distribution-plugin.js",
+      "default": "./dist/distribution-plugin.js"
     },
     "./extension-package.schema.json": "./schemas/extension-package.schema.json",
     "./build-profile": {
@@ -71,9 +76,10 @@
     "check": "pnpm run typecheck && pnpm run test && pnpm run build && pnpm run pack:check"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
+    "ajv": "8.20.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.10",
-    "ajv": "8.20.0"
+    "vitest": "^4.1.10"
   },
   "keywords": [
     "turbowarp",

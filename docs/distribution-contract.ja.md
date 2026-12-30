@@ -35,6 +35,7 @@ profile ID の v1 がホスト所有の TypeScript ビルドレシピを選ぶ�
 | --- | --- |
 | パッケージルート | 既存 createExtensionManifest と追加 parseExtensionManifest |
 | ./distribution | ExtensionDistribution、ExtensionRuntimeDeclaration、DistributionArtifact、DistributionBytes、VerifiedExtensionDistribution、DistributionErrorCode と以下の関数 |
+| ./distribution-plugin | ビルドの最後に descriptor を書く Vite プラグイン（Node 専用） |
 | ./build-profile | 固定 profile/settings の型と既存 reader |
 | ./resources | リソース宣言の既存の型と reader |
 | ./extension-package.schema.json | 配布 v1・v2 の JSON Schema |

@@ -100,6 +100,20 @@ pnpm run check
 ブロック API manifest のファイル名・バイト数・SHA-256 を記録します。利用側は取得元を
 別に記録し、実ファイルを照合します。リソース宣言とハッシュは実行の承認を与えません。
 
+`./distribution-plugin` は、ビルドの最後に `dist/extension-package.json` を書く Vite プラグインです。
+エディターは、作品の拡張を別の版へ更新する前にこのファイルを照合します。
+
+```ts
+import {extensionDistributionPlugin} from '@kubohiroya/turbowarp-extension-manifest/distribution-plugin';
+
+// turboWarpExtension(...) と extensionManifestPlugin(...) の後に置きます。
+extensionDistributionPlugin({packageMetadata: packageJson, settings: extensionConfig})
+```
+
+設定からは `id`・`name`・`description`・`license`・`unsandboxed`（`true`・`'required'`・`false`・
+`'not-needed'`）だけを読みます。記述子は実行方式を1つだけ記録するため、`'optional'` は拒否します。
+`package.json` には `turbowarpExtension.resourceDeclaration` が必要です。
+
 ## 標準ソースビルドの宣言
 
 ソースリポジトリのルートにある `extension-build.json` を

@@ -265,12 +265,35 @@ export async function verifyExtensionDistribution(value: unknown, bytes: Distrib
   return Object.freeze({distribution, api: readApiBytes(distribution, api), bytes: Object.freeze({bundle, api})});
 }
 
-/** Generate a descriptor from canonical JSON metadata and the final artifact bytes. */
+/**
+ * Read only what a descriptor records. An extension that does not use the fixed build profile may
+ * hold any other setting, and its icon and documentation address need not follow that profile.
+ */
+function readDescriptorSettings(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new DistributionError('SETTINGS_MISMATCH', 'Missing extension settings');
+  }
+  const {id, name, description, license, unsandboxed} = value as Record<string, unknown>;
+  if (unsandboxed === true || unsandboxed === 'required') {
+    return {id, name, description, license, execution: 'unsandboxed'};
+  }
+  if (unsandboxed === false || unsandboxed === 'not-needed') {
+    return {id, name, description, license, execution: 'sandboxed'};
+  }
+  // "optional" lands here too: a descriptor records one mode, and choosing it is the author's decision.
+  throw new DistributionError('SETTINGS_MISMATCH', 'Extension settings must declare one execution mode: '
+    + 'unsandboxed must be true, "required", false or "not-needed"');
+}
+
+/**
+ * Generate a descriptor from canonical metadata and the final artifact bytes. Of the settings it
+ * reads `id`, `name`, `description`, `license` and `unsandboxed`.
+ */
 export async function createExtensionDistribution(
   packageMetadata: unknown, buildSettings: unknown,
   bundle: {readonly file: string; readonly bytes: Uint8Array}, apiBytes: Uint8Array
 ): Promise<ExtensionDistribution> {
-  const settings = parseExtensionBuildSettings(buildSettings);
+  const settings = readDescriptorSettings(buildSettings);
   if (!packageMetadata || typeof packageMetadata !== 'object' || Array.isArray(packageMetadata)) {
     throw new DistributionError('PACKAGE_MISMATCH', 'Missing package metadata');
   }
@@ -287,7 +310,7 @@ export async function createExtensionDistribution(
   const distribution = parseExtensionDistribution({
     formatVersion: runtime ? 2 : 1, id: settings.id, package: pkg.name, version: pkg.version,
     name: settings.name, description: settings.description, license: settings.license,
-    execution: settings.unsandboxed ? 'unsandboxed' : 'sandboxed', resources,
+    execution: settings.execution, resources,
     bundle: {file: bundle.file, size: bundleBytes.byteLength, sha256: await sha256(bundleBytes)},
     api: {file: API_MANIFEST, size: api.byteLength, sha256: await sha256(api)},
     ...(runtime ? {runtime} : {})
